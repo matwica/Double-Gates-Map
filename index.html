@@ -38,8 +38,8 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,doc,collection,setDoc,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // ====== EDIT THESE TWO LINES ======
-const GROUP_EMAIL="group@huntmap.com";   // the shared login you created in Firebase
-const ADMIN_EMAIL="YOUR_ADMIN_EMAIL";    // your own login email
+const GROUP_EMAIL="mbkuwica@gmail.com";   // the shared login you created in Firebase
+const ADMIN_EMAIL="mbkuwica@gmail.com";    // your own login email
 // ==================================
 const app=initializeApp({apiKey:"AIzaSyC_0fM_UNuVtPoPwac1DuCUevXkIWtoYLA",authDomain:"double-gates-map.firebaseapp.com",projectId:"double-gates-map",storageBucket:"double-gates-map.firebasestorage.app",messagingSenderId:"135830926242",appId:"1:135830926242:web:8db6c627c87a34f87338fb"});
 const auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
