@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Double Gates Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#fff;--fg:#1b1b1b;--mut:#666;--line:#d5d5d5;--acc:#2e7d32}
+@media (prefers-color-scheme:dark){:root{--bg:#1e1f1e;--fg:#eee;--mut:#aaa;--line:#444;--acc:#66bb6a}}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#map{position:absolute;inset:0}
+.lbl{background:none;border:0;box-shadow:none;color:#fff;font-weight:600;font-size:11px;text-shadow:0 0 3px #000,0 0 3px #000;padding:0}
+.lbl:before{display:none}
+#bar{position:absolute;z-index:1000;top:10px;left:50px;display:flex;gap:6px}
+button,input,textarea{font:inherit}
+#bar button{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:600}
+#bar button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#msg{position:absolute;z-index:1000;left:10px;right:10px;top:56px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:none;font-size:13px}
+#panel{position:absolute;z-index:1100;left:0;right:0;bottom:0;max-height:62%;overflow:auto;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));display:none}
+#panel h2{margin:0 0 4px;font-size:19px}.mut{color:var(--mut);font-size:13px}
+input,textarea{width:100%;box-sizing:border-box;margin:4px 0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:600;margin:6px 6px 6px 0}
+.btn.alt{background:none;color:var(--fg);border:1px solid var(--line)}
+.row{border-top:1px solid var(--line);padding:6px 0;font-size:13px}
+#login{position:fixed;inset:0;z-index:3000;background:var(--bg);display:flex;align-items:center;justify-content:center}
+#login div{width:min(320px,86vw)}
+</style></head><body>
+<div id="login"><div><h2>Double Gates Map</h2>
+<input id="em" type="email" placeholder="Admin email" style="display:none">
+<input id="pw" type="password" placeholder="Password">
+<button class="btn" id="go">Enter</button><a href="#" id="adm" class="mut">Admin sign-in</a>
+<div id="err" class="mut"></div></div></div>
+<div id="map"></div>
+<div id="bar"><button id="bSat" class="on">Satellite</button><button id="bMap">Map</button><button id="bAdm" style="display:none">Admin</button></div>
+<div id="msg"></div><div id="panel"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,collection,setDoc,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// ====== EDIT THESE TWO LINES ======
+const GROUP_EMAIL="group@huntmap.com";   // the shared login you created in Firebase
+const ADMIN_EMAIL="YOUR_ADMIN_EMAIL";    // your own login email
+// ==================================
+const app=initializeApp({apiKey:"AIzaSyC_0fM_UNuVtPoPwac1DuCUevXkIWtoYLA",authDomain:"double-gates-map.firebaseapp.com",projectId:"double-gates-map",storageBucket:"double-gates-map.firebasestorage.app",messagingSenderId:"135830926242",appId:"1:135830926242:web:8db6c627c87a34f87338fb"});
+const auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+const h=(t,a,...c)=>{const e=document.createElement(t);Object.assign(e,a||{});c.forEach(x=>e.append(x));return e};
+const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+let dev=localStorage.getItem('dev');if(!dev){dev='d'+Math.random().toString(36).slice(2,12);localStorage.setItem('dev',dev)}
+let admin=false,claims={},logs=[],SP=[],sel=null,started=false,fitted=false;
+// login
+$('adm').onclick=e=>{e.preventDefault();$('em').style.display='block'};
+$('go').onclick=async()=>{$('err').textContent='';try{await signInWithEmailAndPassword(auth,$('em').style.display==='block'?$('em').value.trim():GROUP_EMAIL,$('pw').value)}catch(e){$('err').textContent='That didn’t work. Check the password.'}};
+$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+// map
+const map=L.map('map'),grp=L.layerGroup().addTo(map);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}).addTo(map);
+const st=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+$('bSat').onclick=()=>{map.removeLayer(st);sat.addTo(map);$('bSat').className='on';$('bMap').className=''};
+$('bMap').onclick=()=>{map.removeLayer(sat);st.addTo(map);$('bMap').className='on';$('bSat').className=''};
+map.setView([31.295,-88.005],14);
+function say(t){$('msg').textContent=t;$('msg').style.display=t?'block':'none'}
+function build(){grp.clearLayers();const all=[];
+ SP.filter(s=>!s.archived).forEach(sp=>{sp.id=slug(sp.n);sp.polys=sp.s.map((f,i)=>{const pts=[];for(let k=0;k<f.length;k+=2)pts.push([f[k],f[k+1]]);all.push(...pts);
+  const p=L.polygon(pts,{weight:2,color:'#fff',fillOpacity:.65}).addTo(grp);p.on('click',()=>{sel=sp;render()});
+  if(i===0)p.bindTooltip(sp.n,{permanent:true,direction:'center',className:'lbl'});return p})});
+ if(all.length&&!fitted){map.fitBounds(L.latLngBounds(all).pad(.05));fitted=true}refresh()}
+const stat=sp=>{const c=claims[sp.id],occ=!!(c&&c.by&&c.day===today());return{occ,mine:occ&&c.by===dev,c}};
+function refresh(){SP.forEach(sp=>{if(!sp.polys)return;const s=stat(sp),col=s.mine?'#1565c0':s.occ?'#757575':'#2e7d32';sp.polys.forEach(p=>p.setStyle({fillColor:col}))});if(sel)render()}
+const nameVal=()=>localStorage.getItem('myname')||'';
+const fmt=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const write=async f=>{try{await f()}catch(e){say('Couldn’t save that. Check your connection.')}};
+const free=sp=>setDoc(doc(db,'claims',sp.id),{by:null,name:'',at:0,day:''});
+function render(leaving){const sp=sel,P=$('panel'),s=stat(sp);P.replaceChildren();P.style.display='block';
+ P.append(h('h2',{textContent:sp.n}),h('div',{className:'mut',textContent:s.occ?(s.mine?'You’re here (since '+fmt(s.c.at)+')':'Occupied by '+(s.c.name||'someone')+' since '+fmt(s.c.at)):'Open'}));
+ const nm=h('input',{placeholder:'Your name',value:nameVal(),oninput:e=>localStorage.setItem('myname',e.target.value)});
+ if(!s.occ)P.append(nm,h('button',{className:'btn',textContent:'I’m here',onclick:()=>{if(!nm.value.trim())return nm.focus();write(()=>setDoc(doc(db,'claims',sp.id),{by:dev,name:nm.value.trim(),at:Date.now(),day:today()}))}}));
+ else if(s.mine&&!leaving)P.append(h('button',{className:'btn',textContent:'I’m leaving',onclick:()=>render(true)}));
+ if(leaving){const a=h('input',{placeholder:'What did you see? (species)'}),n=h('input',{type:'number',placeholder:'How many?'}),t=h('textarea',{placeholder:'Notes (optional)',rows:2});
+  P.append(h('div',{className:'mut',textContent:'Before you go:'}),a,n,t,h('button',{className:'btn',textContent:'Save & leave',onclick:()=>write(async()=>{if(a.value.trim()||n.value||t.value.trim())await addDoc(collection(db,'logs'),{spot:sp.id,species:a.value.trim(),count:+n.value||0,notes:t.value.trim(),name:nameVal(),at:Date.now()});await free(sp)})}),h('button',{className:'btn alt',textContent:'Leave without logging',onclick:()=>write(()=>free(sp))}))}
+ const L2=logs.filter(l=>l.spot===sp.id).sort((a,b)=>b.at-a.at),tot=L2.reduce((a,l)=>a+(l.count||0),0);
+ P.append(h('h3',{textContent:'Sightings',style:'margin:14px 0 2px;font-size:15px'}),h('div',{className:'mut',textContent:L2.length+' reports · '+tot+' animals counted'}));
+ L2.slice(0,6).forEach(l=>P.append(h('div',{className:'row',textContent:fmt(l.at)+' · '+(l.species||'—')+(l.count?' ×'+l.count:'')+(l.name?' · '+l.name:'')+(l.notes?' — '+l.notes:'')})));
+ P.append(h('h3',{textContent:'My notes (only you see these)',style:'margin:14px 0 2px;font-size:15px'}),h('textarea',{rows:3,value:localStorage.getItem('note:'+sp.id)||'',oninput:e=>localStorage.setItem('note:'+sp.id,e.target.value)}),h('button',{className:'btn alt',textContent:'Close',onclick:()=>{sel=null;P.style.display='none'}}))}
+$('bAdm').onclick=()=>{const P=$('panel');P.replaceChildren();P.style.display='block';const t=h('textarea',{rows:6,placeholder:'Paste the contents of spots.json here'});
+ P.append(h('h2',{textContent:'Admin: import spots'}),h('div',{className:'mut',textContent:'Replaces the whole spot list. Add "archived":true to a spot to hide it.'}),t,
+  h('button',{className:'btn',textContent:'Save spots',onclick:()=>write(async()=>{JSON.parse(t.value);await setDoc(doc(db,'config','spots'),{json:t.value});P.style.display='none'})}),h('button',{className:'btn alt',textContent:'Close',onclick:()=>P.style.display='none'}))};
+onAuthStateChanged(auth,u=>{if(!u)return;$('login').style.display='none';admin=u.email===ADMIN_EMAIL;$('bAdm').style.display=admin?'block':'none';if(started)return;started=true;
+ onSnapshot(doc(db,'config','spots'),d=>{if(!d.exists()){say(admin?'No spots yet. Tap Admin to import spots.json.':'The map isn’t set up yet.');return}say('');SP=JSON.parse(d.data().json);build()},()=>say('Couldn’t load the map.'));
+ onSnapshot(collection(db,'claims'),q=>{claims={};q.docs.forEach(d=>claims[d.id]=d.data());refresh()});
+ onSnapshot(collection(db,'logs'),q=>{logs=q.docs.map(d=>d.data());if(sel)render()})});
+setInterval(refresh,6e4);
+</script></body></html>
