@@ -68,6 +68,7 @@ const h=(t,a,...c)=>{const e=document.createElement(t);Object.assign(e,a||{});c.
 const slug=n=>String(n).toLowerCase().replace(/[^a-z0-9]+/g,'-');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 let dev=localStorage.getItem('dev');if(!dev){dev='d'+Math.random().toString(36).slice(2,12);localStorage.setItem('dev',dev)}
+addEventListener('error',e=>{try{say('Error: '+e.message)}catch(_){}});addEventListener('unhandledrejection',e=>{try{say('Error: '+(e.reason&&e.reason.message||e.reason))}catch(_){}});
 let repDraw=null,admin=false,claims={},logs=[],MAIN=[],AREA=[],sel=null,started=false,fitted=false;
 // login
 $('em').value=localStorage.getItem('em')||'';
@@ -104,16 +105,24 @@ function drawRoads(R,NM){roads.clearLayers();clearRT('roads');R.forEach((l,ix)=>
 map.setView([31.295,-88.005],14);
 
 function say(t){$('msg').textContent=t;$('msg').style.display=t?'block':'none'}
-function build(fit){grp.clearLayers();agrp.clearLayers();if(mode==='area')agrp.addTo(map);else map.removeLayer(agrp);const all=[];
- cur().filter(s=>!s.archived).forEach(sp=>{sp.polys=sp.s.map((f,i)=>{const pts=[];for(let k=0;k<f.length;k+=2)pts.push([f[k],f[k+1]]);all.push(...pts);
-  const ar=isA(sp),p=L.polygon(pts,{...(ar?{pane:'water',weight:0,stroke:false}:{weight:2}),color:lineCol(),fillColor:ar?(sp.pal||'#90caf9'):'#2e7d32',fillOpacity:ar?.5:.65,interactive:!(mode==='area'&&!ar)}).addTo(ar?agrp:grp);if(!(mode==='area'&&!ar))p.on('click',()=>{sel=sp;render()});
-  if(i===0&&ar)p.bindTooltip(String(sp.n).replace(/^area\s*/i,''),{permanent:true,direction:'center',className:'lbl num'});return p})});
- if(all.length&&(fit||!fitted)){const A=all.slice();if(mode==='map'&&!INIT){A.push([31.2675,-87.9705]);INIT=L.latLngBounds(A)}map.fitBounds((mode==='map'?INIT:L.latLngBounds(A)).pad(.03),{animate:false});if(!Z0&&mode==='map')Z0=map.getZoom();fitted=true}refresh();
- LREG.f=cur().filter(s=>!s.archived&&s.polys&&!String(s.id).startsWith('a-')).map(s=>{const c=L.featureGroup(s.polys).getBounds().getCenter();return{k:'f:'+s.id,t:esc(s.n),a:[c.lat,c.lng],o:[0,0]}});renderLabels()}
+const ggrp=L.layerGroup();
+const ring=f=>{const p=[];for(let k=0;k<f.length;k+=2)p.push([f[k],f[k+1]]);return p};
+function applyMode(){const a=mode==='area';[[grp,!a],[ggrp,a],[agrp,a]].forEach(g=>g[1]?g[0].addTo(map):map.removeLayer(g[0]))}
+function build(fit){grp.clearLayers();ggrp.clearLayers();agrp.clearLayers();const allM=[],allA=[];
+ /* MAP TAB: the real, clickable fields. Nothing here depends on the Area Map. */
+ MAIN.filter(s=>!s.archived).forEach(sp=>{sp.polys=sp.s.map(f=>{const pts=ring(f);allM.push(...pts);const p=L.polygon(pts,{weight:2,color:lineCol(),fillColor:'#2e7d32',fillOpacity:.65}).addTo(grp);p.on('click',()=>{sel=sp;render()});return p})});
+ /* AREA TAB: its own copies of the fields (dark gray, not clickable) plus the areas. Errors here cannot touch the Map tab. */
+ try{MAIN.filter(s=>!s.archived).forEach(sp=>sp.s.forEach(f=>L.polygon(ring(f),{weight:1.5,color:lineCol(),fillColor:'#4a4a4a',fillOpacity:.9,interactive:false}).addTo(ggrp)));
+  AREA.forEach(sp=>{sp.polys=sp.s.map((f,i)=>{const pts=ring(f);allA.push(...pts);const p=L.polygon(pts,{pane:'water',weight:0,stroke:false,fillColor:sp.pal||'#90caf9',fillOpacity:.5}).addTo(agrp);p.on('click',()=>{sel=sp;render()});if(i===0)p.bindTooltip(String(sp.n).replace(/^area\s*/i,''),{permanent:true,direction:'center',className:'lbl num'});return p})})}catch(e){say('Area Map problem: '+e.message)}
+ applyMode();
+ try{if(allM.length&&(fit||!fitted)){const A=allM.slice();if(mode==='map'&&!INIT){A.push([31.2675,-87.9705]);INIT=L.latLngBounds(A)}map.fitBounds((mode==='map'?INIT:L.latLngBounds(allM.concat(allA))).pad(.03),{animate:false});if(!Z0&&mode==='map')Z0=map.getZoom();fitted=true}}catch(e){say('Zoom problem: '+e.message)}
+ refresh();
+ try{LREG.f=MAIN.filter(s=>!s.archived&&s.polys).map(s=>{const c=L.featureGroup(s.polys).getBounds().getCenter();return{k:'f:'+s.id,t:esc(s.n),a:[c.lat,c.lng],o:[0,0]}})}catch(e){}
+ renderLabels()}
 const view={day:today(),per:new Date().getHours()<12?'AM':'PM'},ck=sp=>sp.id+'~'+view.day+'~'+view.per,iso=d=>d.split('-').map(x=>x.padStart(2,'0')).join('-'),setDay=v=>{view.day=v.split('-').map(Number).join('-')};
 const ended=()=>{const p=view.day.split('-').map(Number);return new Date(p[0],p[1]-1,p[2],view.per==='AM'?11:20).getTime()<Date.now()};
 const stat=sp=>{const c=claims[ck(sp)],occ=!!(c&&c.by)&&!ended();return{occ,mine:occ&&c.by===dev,c}};
-function refresh(){cur().forEach(sp=>{try{if(!sp.polys)return;const fo=mode==='area'&&!String(sp.id).startsWith('a-'),s=stat(sp),col=fo?'#4a4a4a':s.mine?'#1565c0':s.occ?'#757575':(sp.pal||'#2e7d32');sp.polys.forEach(p=>p.setStyle({fillColor:col,fillOpacity:fo?.9:String(sp.id).startsWith('a-')?.5:.65,color:lineCol()}))}catch(e){}});if(sel)render()}
+function refresh(){(mode==='area'?AREA:MAIN).forEach(sp=>{try{if(!sp.polys)return;const s=stat(sp),col=s.mine?'#1565c0':s.occ?'#757575':(sp.pal||'#2e7d32');sp.polys.forEach(p=>p.setStyle({fillColor:col,color:lineCol()}))}catch(e){}});if(sel)render()}
 const nameVal=()=>localStorage.getItem('myname')||'';
 const fmt=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const write=async f=>{try{await f()}catch(e){say('Couldn’t save that: '+(e&&e.message?e.message:e))}};
@@ -169,7 +178,7 @@ $('bAdm').onclick=()=>{const P=$('panel');P.replaceChildren();P.style.display='b
 onAuthStateChanged(auth,u=>{if(!u)return;$('login').style.display='none';admin=u.email===ADMIN_EMAIL;$('bAdm').style.display=admin?'block':'none';$('bStat').style.display=admin?'':'none';if(started)return;started=true;
  onSnapshot(doc(db,'config','spots'),d=>{if(!d.exists()){say(admin?'No spots yet. Tap Admin to import spots.json.':'The map isn’t set up yet.');return}say('');MAIN=JSON.parse(d.data().json).map(s=>(s.n=String(s.n),s.id=slug(s.n),s));build()},()=>say('Couldn’t load the map.'));
  onSnapshot(doc(db,'config','labels'),d=>{if(!editL){try{LO=d.exists()?JSON.parse(d.data().json):{}}catch(e){LO={}}renderLabels()}});
- onSnapshot(doc(db,'config','areaspots'),d=>{if(d.exists()){AREA=JSON.parse(d.data().json).map(s=>(s.n=String(s.n),s.id='a-'+slug(s.n),s)).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true})).map((s,i)=>(s.pal=PAL[i%14],s));if(mode==='area'){build(true);say('')}}});
+ onSnapshot(doc(db,'config','areaspots'),d=>{if(d.exists()){AREA=JSON.parse(d.data().json).map(s=>(s.n=String(s.n),s.id='a-'+slug(s.n),s)).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true})).map((s,i)=>(s.pal=PAL[i%14],s));build(mode==='area');if(mode==='area')say('')}});
  onSnapshot(doc(db,'config','water'),d=>{if(d.exists())drawWater(JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))});
  Object.keys(EXTRA).forEach(k=>onSnapshot(doc(db,'config',k),d=>{if(d.exists())drawExtra(k,JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))}));
  onSnapshot(doc(db,'config','boundary'),d=>{if(d.exists())drawBnd(JSON.parse(d.data().json))});
