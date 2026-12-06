@@ -43,6 +43,10 @@ input,textarea{width:100%;box-sizing:border-box;margin:4px 0;padding:8px;border:
 .lbl.ic,.sat .lbl.ic{text-shadow:none}
 #wx{position:absolute;z-index:950;left:10px;bottom:24px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px}.wxb{display:flex;gap:4px;margin-bottom:4px}.wxb button{border:1px solid var(--line);background:none;color:inherit;border-radius:6px;padding:2px 6px;font-size:11px}.wxb .on{background:var(--acc);color:#fff}
 .lbl div{text-align:center;line-height:1.1}.rl.wl{font-style:italic;font-size:13px;fill:#2b5d8a}.sat .rl.wl{fill:#fff}
+#wcv{position:absolute;inset:0;z-index:940;pointer-events:none}
+#le{position:absolute;z-index:1200;left:50%;transform:translateX(-50%);bottom:14px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-width:92vw;display:none}
+#zs{position:absolute;z-index:900;right:12px;top:118px;height:170px;width:24px;margin:0;padding:0;border:0;background:none;writing-mode:vertical-lr;direction:rtl;-webkit-appearance:slider-vertical}
+.lbl.wl{font-style:italic;font-size:13px;color:#2b5d8a}.sat .lbl.wl{color:#fff}
 </style></head><body>
 <div id="login"><div><h2>Double Gates Map</h2>
 <input id="em" type="email" placeholder="Email" autocomplete="username">
@@ -50,8 +54,8 @@ input,textarea{width:100%;box-sizing:border-box;margin:4px 0;padding:8px;border:
 <button class="btn" id="go">Enter</button>
 <div id="err" class="mut"></div></div></div>
 <div id="map"></div>
-<div id="bar"><button id="bSat" class="sw">Satellite<i></i></button><button id="bMap" class="on">Map</button><button id="bArea">Area Map</button><button id="bSign">Signout Board</button><button id="bRep">Daily Report</button><button id="bStat" style="display:none">Stats</button><button id="bJour">Journal</button><button id="bAdm" style="display:none">Admin</button></div>
-<div id="msg"></div><div id="panel"></div><div id="page"></div><div id="wx"></div><div id="north"><svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 1L20 22L11 17L2 22Z" fill="currentColor"/></svg><div>N</div></div>
+<div id="bar"><button id="bSat" class="sw">Satellite<i></i></button><button id="bMap" class="on">Map</button><button id="bArea">Area Map</button><button id="bSign">Signout Board</button><button id="bRep">Daily Report</button><button id="bStat" style="display:none">Stats</button><button id="bAdm" style="display:none">Admin</button></div>
+<div id="msg"></div><div id="panel"></div><div id="page"></div><div id="wx"></div><canvas id="wcv"></canvas><div id="le"></div><input id="zs" type="range" min="11" max="19" step=".25"><div id="north"><svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 1L20 22L11 17L2 22Z" fill="currentColor"/></svg><div>N</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -71,17 +75,17 @@ $('em').value=localStorage.getItem('em')||'';
 $('go').onclick=async()=>{$('err').textContent='';try{await localStorage.setItem('em',$('em').value.trim());await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(e){$('err').textContent='That didn’t work. Check the password.'}};
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
 // map
-const map=L.map('map'),grp=L.layerGroup().addTo(map),roads=L.layerGroup().addTo(map);
+const map=L.map('map',{zoomSnap:.25,minZoom:11,maxZoom:19}),grp=L.layerGroup().addTo(map),roads=L.layerGroup().addTo(map);
 const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'});
 let mode='map',satOn=false;
 const lineCol=()=>satOn?'#fff':'#333',roadCol=()=>satOn?'#e53935':'#222';
-const TABS=['bMap','bArea','bSign','bRep','bStat','bJour'],act=id=>TABS.forEach(i=>$(i).className=i===id?'on':''),cur=()=>mode==='area'?MAIN.concat(AREA):MAIN;
+const TABS=['bMap','bArea','bSign','bRep','bStat'],act=id=>TABS.forEach(i=>$(i).className=i===id?'on':''),cur=()=>mode==='area'?MAIN.concat(AREA):MAIN;
 let pg=null;
 function hidePage(){pg=null;$('page').style.display='none'}
 function applySat(){if(satOn)sat.addTo(map);else map.removeLayer(sat);water.eachLayer(l=>l.setStyle({fillOpacity:satOn?0:1}));$('map').classList.toggle('sat',satOn);$('north').style.color=satOn?'#fff':'#222';$('bSat').className='sw'+(satOn?' on':'');roads.eachLayer(l=>l.setStyle({color:roadCol()}));bnd.eachLayer(l=>l.setStyle({color:bndCol()}));restyleExtra()}
 function setMode(m){mode=m;hidePage();sel=null;$('panel').style.display='none';act(m==='area'?'bArea':'bMap');applySat();build(true);if(m==='area'&&!AREA.length&&admin)say('Area Map spots haven’t been loaded yet, so only the fields show.');else if(MAIN.length)say('')}
 function showPage(id,f){pg=id;sel=null;$('panel').style.display='none';$('page').style.display='block';$('page').className=({bRep:'rep',bSign:'sign',bJour:'jour'})[id]||'';act(id);f()}
-$('bSat').onclick=()=>{satOn=!satOn;applySat();refresh();placeLabels()};$('bMap').onclick=()=>setMode('map');$('bArea').onclick=()=>setMode('area');$('bSign').onclick=()=>showPage('bSign',pageBoard);$('bRep').onclick=()=>showPage('bRep',pageReport);$('bStat').onclick=()=>showPage('bStat',pageStats);$('bJour').onclick=()=>showPage('bJour',pageJournal);
+$('bSat').onclick=()=>{satOn=!satOn;applySat();refresh();placeLabels()};$('bMap').onclick=()=>setMode('map');$('bArea').onclick=()=>setMode('area');$('bSign').onclick=()=>showPage('bSign',pageBoard);$('bRep').onclick=()=>showPage('bRep',pageReport);$('bStat').onclick=()=>showPage('bStat',pageStats);
 map.createPane('water').style.zIndex=350;map.createPane('rail').style.zIndex=390;map.createPane('pts').style.zIndex=450;
 const water=L.layerGroup().addTo(map);
 function drawWater(W,NM){water.clearLayers();W.forEach((l,ix)=>{const p=[];for(let k=0;k<l.length;k+=2)p.push([l[k],l[k+1]]);const x=L.polygon(p,{pane:'water',stroke:false,fillColor:'#a8c8e2',fillOpacity:satOn?0:1,interactive:false}).addTo(water)})}
@@ -90,7 +94,8 @@ function drawBnd(R){bnd.clearLayers();R.forEach(l=>{const p=[];for(let k=0;k<l.l
 const EXTRA={minorroads:{lbl:1,weight:1.5,col:'#6b6b6b',sat:'#e53935',so:.45},hwy43:{weight:5,col:'#e08e6c',sat:'#e08e6c',lbl:1},railroad:{rail:1,col:'#888',lbl:1},minorfields:{poly:1,col:'#cfe8c4'},sandbar:{poly:1,col:'#fbe9b7',lbl:1},pit:{poly:1,col:'#ffcc80'},houses:{pt:1,col:'#e53935',r:4},structures:{pt:1,ic:'house',col:'#f2c200',lbl:1},dam:{pt:1,ic:'dam',col:'#3b3b3b',weight:6,lbl:1},gates:{pt:1,ic:'gate',col:'#6d4c41',weight:3,lbl:1,stack:1},stands:{pt:1,ic:'tri',col:'#e53935',lbl:1},bridges:{weight:4,col:'#6d4c41',sat:'#fff',r:4,lbl:1,stack:1,dir:'bottom'}},XG={};
 Object.keys(EXTRA).forEach(k=>XG[k]=L.layerGroup().addTo(map));
 const ICO={sq:c=>['<div style="width:'+c.r*2+'px;height:'+c.r*2+'px;background:'+c.col+'"></div>',c.r*2],house:c=>['<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1L15 8H13V15H3V8H1Z" fill="'+c.col+'"/></svg>',16],dam:c=>['<svg width="18" height="10" viewBox="0 0 18 10"><path d="M1 9A8 8 0 0 1 17 9Z" fill="'+c.col+'"/></svg>',18],gate:c=>['<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2V13M12 2V13M2 5H12M2 9H12" stroke="'+c.col+'" stroke-width="2" fill="none"/></svg>',14],tri:c=>['<svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1L13 13H1Z" fill="'+c.col+'"/></svg>',14]};
-function drawExtra(k,R,NM){const c=EXTRA[k],g=XG[k];g.clearLayers();clearRT(k);R.forEach((l,ix)=>{if(l.length<4){const I=ICO[c.ic||'sq'](c),z=I[1],m=L.marker([l[0],l[1]],{pane:'pts',interactive:false,icon:L.divIcon({className:'',iconSize:[z,z],html:I[0]})}).addTo(g),nv=typeof l[2]==='string'?l[2]:(NM&&NM[ix]);if(nv&&c.lbl){const e=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;'),sx=(c.stack&&nv!=='McIntyre Gate')?e(nv).split(' ').join('<br>'):e(nv),o=GOFF[nv]||(c.dir==='bottom'?['bottom',[0,z/2]]:['right',[z/2,0]]);m.bindTooltip(sx,{permanent:true,direction:o[0],offset:o[1],className:'lbl ic'})};return}const p=[];for(let i=0;i<l.length;i+=2)p.push([l[i],l[i+1]]);if(c.rail){orientV(p);const o={interactive:false,lineCap:'butt',pane:'rail'};[L.polyline(p,{...o,weight:8,color:c.col,dashArray:'1.5 6'}),L.polyline(p,{...o,weight:5,color:c.col}),Object.assign(L.polyline(p,{...o,weight:2,color:satOn?'#4a4a4a':'#fff'}),{_rc:1})].forEach(x=>{x.addTo(g);if(x._rc&&NM&&NM[ix])pathLabel(k,x,NM[ix],'','22%')})}else{if(!c.poly)orient(p);const nm=NM&&NM[ix],x=c.poly?L.polygon(p,{pane:'water',stroke:false,fillColor:c.col,fillOpacity:1,interactive:false}).addTo(g):L.polyline(p,{weight:c.weight,color:satOn?c.sat:c.col,opacity:satOn&&c.so?c.so:1,dashArray:c.dash,interactive:false}).addTo(g).bringToBack();if(nm&&c.lbl){if(c.poly)x.bindTooltip(nm,{permanent:true,direction:'center',className:'lbl ic'});else pathLabel(k,x,nm)}}})}
+function drawExtra(k,R,NM){drawExtra0(k,R,NM);renderLabels()}
+function drawExtra0(k,R,NM){const c=EXTRA[k],g=XG[k];g.clearLayers();clearRT(k);LREG['x'+k]=[];R.forEach((l,ix)=>{if(l.length<4){const I=ICO[c.ic||'sq'](c),z=I[1],m=L.marker([l[0],l[1]],{pane:'pts',interactive:false,icon:L.divIcon({className:'',iconSize:[z,z],html:I[0]})}).addTo(g),nv=typeof l[2]==='string'?l[2]:(NM&&NM[ix]);if(nv&&c.lbl){const sx=(c.stack&&nv!=='McIntyre Gate')?esc(nv).split(' ').join('<br>'):esc(nv),ls=sx.split('<br>'),gg=GOFF[nv]||(c.dir==='bottom'?['bottom',[0,z/2]]:['right',[z/2,0]]),w=Math.max(...ls.map(s=>s.length))*6.4,hh=ls.length*13,o=gg[0]==='right'?[gg[1][0]+w/2+4,gg[1][1]]:gg[0]==='left'?[gg[1][0]-w/2-4,gg[1][1]]:[gg[1][0],gg[1][1]+hh/2+4];LREG['x'+k].push({k:k+':'+nv,t:sx,a:[l[0],l[1]],o,c:'lbl ic'})};return}const p=[];for(let i=0;i<l.length;i+=2)p.push([l[i],l[i+1]]);if(c.rail){orientV(p);const o={interactive:false,lineCap:'butt',pane:'rail'};[L.polyline(p,{...o,weight:8,color:c.col,dashArray:'1.5 6'}),L.polyline(p,{...o,weight:5,color:c.col}),Object.assign(L.polyline(p,{...o,weight:2,color:satOn?'#4a4a4a':'#fff'}),{_rc:1})].forEach(x=>{x.addTo(g);if(x._rc&&NM&&NM[ix])pathLabel(k,x,NM[ix],'','22%')})}else{if(!c.poly)orient(p);const nm=NM&&NM[ix],x=c.poly?L.polygon(p,{pane:'water',stroke:false,fillColor:c.col,fillOpacity:1,interactive:false}).addTo(g):L.polyline(p,{weight:c.weight,color:satOn?c.sat:c.col,opacity:satOn&&c.so?c.so:1,dashArray:c.dash,interactive:false}).addTo(g).bringToBack();if(nm&&c.lbl){if(c.poly)x.bindTooltip(nm,{permanent:true,direction:'center',className:'lbl ic'});else pathLabel(k,x,nm)}}})}
 function restyleExtra(){if(mode==='area')map.removeLayer(XG.houses);else XG.houses.addTo(map);Object.keys(EXTRA).forEach(k=>{const c=EXTRA[k],g=XG[k];if(c.poly){if(satOn)map.removeLayer(g);else g.addTo(map)}else if(c.rail)g.eachLayer(l=>{if(l._rc)l.setStyle({color:satOn?'#4a4a4a':'#fff'})});else if(!c.pt)g.eachLayer(l=>l.setStyle({color:satOn?c.sat:c.col,opacity:satOn&&c.so?c.so:1}))})}
 const RT={};let rtn=0;
 function clearRT(k){(RT[k]||[]).forEach(n=>n.remove());RT[k]=[]}
@@ -104,7 +109,8 @@ function build(fit){grp.clearLayers();const all=[];
  cur().filter(s=>!s.archived).forEach(sp=>{sp.polys=sp.s.map((f,i)=>{const pts=[];for(let k=0;k<f.length;k+=2)pts.push([f[k],f[k+1]]);all.push(...pts);
   const ar=String(sp.id).startsWith('a-'),p=L.polygon(pts,{...(ar?{pane:'water',weight:0,stroke:false}:{weight:2}),color:lineCol(),fillOpacity:ar?.5:.65,interactive:!(mode==='area'&&!String(sp.id).startsWith('a-'))}).addTo(grp);p.on('click',()=>{sel=sp;render()});
   if(i===0&&ar)p.bindTooltip(sp.n,{permanent:true,direction:'center',className:'lbl num'});return p})});
- if(all.length&&(fit||!fitted)){map.fitBounds(L.latLngBounds(all).pad(.05));fitted=true}refresh();placeLabels()}
+ if(all.length&&(fit||!fitted)){const A=all.slice();if(mode==='map'&&!INIT){A.push([31.2675,-87.9705]);INIT=L.latLngBounds(A)}map.fitBounds((mode==='map'?INIT:L.latLngBounds(A)).pad(.03),{animate:false});if(!Z0&&mode==='map')Z0=map.getZoom();fitted=true}refresh();
+ LREG.f=cur().filter(s=>!s.archived&&s.polys&&!String(s.id).startsWith('a-')).map(s=>{const c=L.featureGroup(s.polys).getBounds().getCenter();return{k:'f:'+s.id,t:esc(s.n),a:[c.lat,c.lng],o:[0,0]}});renderLabels()}
 const view={day:today(),per:new Date().getHours()<12?'AM':'PM'},ck=sp=>sp.id+'~'+view.day+'~'+view.per,iso=d=>d.split('-').map(x=>x.padStart(2,'0')).join('-'),setDay=v=>{view.day=v.split('-').map(Number).join('-')};
 const ended=()=>{const p=view.day.split('-').map(Number);return new Date(p[0],p[1]-1,p[2],view.per==='AM'?11:20).getTime()<Date.now()};
 const stat=sp=>{const c=claims[ck(sp)],occ=!!(c&&c.by)&&!ended();return{occ,mine:occ&&c.by===dev,c}};
@@ -157,9 +163,10 @@ $('bAdm').onclick=()=>{const P=$('panel');P.replaceChildren();P.style.display='b
    if(Array.isArray(v))await setDoc(doc(db,'config',k==='areaspots'?'areaspots':'spots'),{json:t.value});
    else if(k==='spots'||k==='areaspots'){const M={};v.features.forEach(f=>{const g=f.geometry;if(!g)return;const n=gn(f.properties)||('Spot '+f.id),R=g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(p=>p[0]):[];(M[n]=M[n]||{n,s:[]}).s.push(...R.map(fl))});await setDoc(doc(db,'config',k),{json:JSON.stringify(Object.values(M))})}
    else{const L=[],N=[];let nmv='';const PS=x=>{L.push(x);N.push(nmv)};v.features.filter(f=>f.geometry).map(f=>Object.assign({_n:gn(f.properties)},f.geometry)).forEach(g=>{nmv=g._n||'';const pt=c=>g._n?[+c[1].toFixed(5),+c[0].toFixed(5),String(g._n)]:[+c[1].toFixed(5),+c[0].toFixed(5)];if(g.type==='Point')PS(pt(g.coordinates));else if(g.type==='MultiPoint')g.coordinates.forEach(c=>PS(pt(c)));else if(g.type==='LineString')PS(fl(g.coordinates));else if(g.type==='MultiLineString')g.coordinates.forEach(c=>PS(fl(c)));else if(g.type==='Polygon')PS(fl(g.coordinates[0]));else if(g.type==='MultiPolygon')g.coordinates.forEach(p=>PS(fl(p[0])))});await setDoc(doc(db,'config',k),{json:JSON.stringify(L),names:JSON.stringify(N)});say('Saved '+L.length+' features, '+N.filter(Boolean).length+' with names')}
-   P.style.display='none'})}),h('button',{className:'btn alt',textContent:'Close',onclick:()=>P.style.display='none'}))};
+   P.style.display='none'})}),h('button',{className:'btn alt',textContent:'Edit labels',onclick:()=>{P.style.display='none';editL=1;selL=null;renderLabels();lePanel()}}),h('button',{className:'btn alt',textContent:'Close',onclick:()=>P.style.display='none'}))};
 onAuthStateChanged(auth,u=>{if(!u)return;$('login').style.display='none';admin=u.email===ADMIN_EMAIL;$('bAdm').style.display=admin?'block':'none';$('bStat').style.display=admin?'':'none';if(started)return;started=true;
  onSnapshot(doc(db,'config','spots'),d=>{if(!d.exists()){say(admin?'No spots yet. Tap Admin to import spots.json.':'The map isn’t set up yet.');return}say('');MAIN=JSON.parse(d.data().json).map(s=>(s.id=slug(s.n),s));build()},()=>say('Couldn’t load the map.'));
+ onSnapshot(doc(db,'config','labels'),d=>{if(!editL){try{LO=d.exists()?JSON.parse(d.data().json):{}}catch(e){LO={}}renderLabels()}});
  onSnapshot(doc(db,'config','areaspots'),d=>{if(d.exists()){AREA=JSON.parse(d.data().json).map(s=>(s.id='a-'+slug(s.n),s)).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true})).map((s,i)=>(s.pal=PAL[i%14],s));if(mode==='area'){build(true);say('')}}});
  onSnapshot(doc(db,'config','water'),d=>{if(d.exists())drawWater(JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))});
  Object.keys(EXTRA).forEach(k=>onSnapshot(doc(db,'config',k),d=>{if(d.exists())drawExtra(k,JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))}));
@@ -167,29 +174,33 @@ onAuthStateChanged(auth,u=>{if(!u)return;$('login').style.display='none';admin=u
  onSnapshot(doc(db,'config','roads'),d=>{if(d.exists())drawRoads(JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))});
  onSnapshot(collection(db,'claims'),q=>{claims={};q.docs.forEach(d=>claims[d.id]=d.data());refresh();if(pg==='bSign')pageBoard()});
  onSnapshot(collection(db,'logs'),q=>{logs=q.docs.map(d=>d.data());if(sel)render()})});
-const FL=L.layerGroup().addTo(map),LEAD=['FWB','Twins','Ed Ball','Robbie','Grace','Wallace','Windmill','Dillard','Pit'],wlg=L.layerGroup().addTo(map);
-function placeLabels(){FL.clearLayers();if(mode==='area')return;const P=l=>map.latLngToLayerPoint(l),segs=[];
- const addS=l=>{let q=l.getLatLngs();if(q.length&&Array.isArray(q[0]))q=q[0];const a=q.map(P);for(let i=1;i<a.length;i++)segs.push([a[i-1],a[i]])};
- [roads,XG.minorroads,XG.hwy43].forEach(g=>g.eachLayer(addS));
- const inb=(p,b)=>p.x>b[0]&&p.x<b[2]&&p.y>b[1]&&p.y<b[3],cr=(a,b,c,d)=>{const f=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return f(a,b,c)*f(a,b,d)<0&&f(c,d,a)*f(c,d,b)<0},
- sh=(s,b)=>inb(s[0],b)||inb(s[1],b)||[[b[0],b[1],b[2],b[1]],[b[2],b[1],b[2],b[3]],[b[2],b[3],b[0],b[3]],[b[0],b[3],b[0],b[1]]].some(e=>cr(s[0],s[1],{x:e[0],y:e[1]},{x:e[2],y:e[3]})),ov=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
- const F=cur().filter(s=>!s.archived&&s.polys).map(s=>{const b=L.featureGroup(s.polys).getBounds(),n=P(b.getNorthWest()),e=P(b.getSouthEast());return{s,b:[n.x,n.y,e.x,e.y]}}),placed=[];
- F.forEach(f=>{const [x0,y0,x1,y1]=f.b,cx=(x0+x1)/2,cy=(y0+y1)/2,w=f.s.n.length*6.8+8,hh=15;let best=null;
-  for(const d of [8,22,40,60]){for(const [dx,dy] of [[0,-1],[0,1],[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1]]){
-   const px=cx+dx*((x1-x0)/2+w/2+d),py=cy+dy*((y1-y0)/2+hh/2+d),bx=[px-w/2,py-hh/2,px+w/2,py+hh/2];
-   if(placed.some(o=>ov(o,bx))||F.some(o=>o!==f&&ov(o.b,bx))||segs.some(s=>sh(s,bx)))continue;best={px,py,d};break}if(best)break}
-  if(!best)best={px:cx,py:y0-14,d:8};placed.push([best.px-w/2,best.py-hh/2,best.px+w/2,best.py+hh/2]);
-  const ll=map.layerPointToLatLng(L.point(best.px,best.py));
-  L.marker(ll,{interactive:false,icon:L.divIcon({className:'lbl',iconSize:[0,0],html:'<div style="transform:translate(-50%,-50%);white-space:nowrap">'+f.s.n.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>'})}).addTo(FL);
-  if(best.d>=22&&LEAD.includes(f.s.n))L.polyline([ll,map.layerPointToLatLng(L.point(cx,cy))],{weight:1,color:satOn?'#fff':'#555',opacity:.8,interactive:false}).addTo(FL)})}
-map.on('zoomend',placeLabels);
-const WL=[["Three River's Lake",[[31.30564,-87.97585],[31.30761,-87.97322],[31.30941,-87.97035]]],["Johnson's Creek",[[31.30073,-87.98255],[31.30147,-87.97968],[31.30188,-87.97681]]],["Tombigbee River",[[31.30073,-87.95503],[31.29926,-87.95206],[31.29799,-87.9489]]],["Tombigbee River",[[31.27036,-87.97465],[31.27151,-87.97083],[31.27192,-87.967],[31.27134,-87.96364]]],["Otter Bayou",[[31.29304,-87.96891],[31.29443,-87.9646],[31.29435,-87.95934]]],["Silver Lake",[[31.29549,-87.95374],[31.29316,-87.95302],[31.2907,-87.95254]]]];
-WL.forEach(w=>pathLabel('wl',L.polyline(w[1],{opacity:0,interactive:false}).addTo(wlg),w[0],'wl'));
-[['FWB<br>Pond',31.31801,-88.05546],['Clay<br>Pit',31.30564,-88.04761]].forEach(s=>L.marker([s[1],s[2]],{interactive:false,icon:L.divIcon({className:'lbl ic',iconSize:[0,0],html:'<div style="transform:translate(-50%,-50%);white-space:nowrap">'+s[0]+'</div>'})}).addTo(map));
+const FL=L.layerGroup().addTo(map),LREG={},esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');let LO={},LM=[],editL=0,selL=null,Z0=0,INIT=null;
+LREG.w=[{"k": "w0", "t": "Three River's Lake", "a": [31.30753, -87.9731], "o": [0, 0], "r": -39, "c": "lbl wl"}, {"k": "w1", "t": "Johnson's Creek", "a": [31.30131, -87.97968], "o": [0, 0], "r": -13, "c": "lbl wl"}, {"k": "w2", "t": "Tombigbee River", "a": [31.29936, -87.95196], "o": [0, 0], "r": 28, "c": "lbl wl"}, {"k": "w3", "t": "Tombigbee River", "a": [31.27085, -87.96915], "o": [0, 0], "r": -6, "c": "lbl wl"}, {"k": "w4", "t": "Otter Bayou", "a": [31.29369, -87.96412], "o": [0, 0], "r": -9, "c": "lbl wl"}, {"k": "w5", "t": "Silver Lake", "a": [31.2931, -87.95314], "o": [0, 0], "r": 78, "c": "lbl wl"}, {"k": "s0", "t": "FWB<br>Pond", "a": [31.31801, -88.05546], "o": [0, 0], "r": 0, "c": "lbl ic"}, {"k": "s1", "t": "Clay<br>Pit", "a": [31.30564, -88.04761], "o": [0, 0], "r": 0, "c": "lbl ic"}];
+function placeLabels(){renderLabels()}
+function renderLabels(){LM.forEach(m=>m.remove());LM=[];FL.clearLayers();const z=map.getZoom(),sc=Math.min(1,Math.pow(2,(Z0||z)-z));
+ [].concat(...Object.values(LREG)).forEach(it=>{if(it.k[0]==='f'&&mode==='area')return;const ov=LO[it.k]||{},o=ov.dx!=null?[ov.dx,ov.dy]:it.o,r=ov.rot!=null?ov.rot:(it.r||0),ap=map.latLngToLayerPoint(it.a),ll=map.layerPointToLatLng(L.point(ap.x+o[0]*sc,ap.y+o[1]*sc));
+  const m=L.marker(ll,{interactive:!!editL,draggable:!!editL,icon:L.divIcon({className:it.c||'lbl',iconSize:[0,0],html:'<div style="transform:translate(-50%,-50%) rotate('+r+'deg);white-space:nowrap;text-align:center'+(editL?';outline:1px dashed #c0392b':'')+'">'+it.t+'</div>'})}).addTo(map);LM.push(m);
+  if(it.k[0]==='f'&&Math.hypot(o[0]*sc,o[1]*sc)>18)L.polyline([ll,it.a],{weight:1,color:satOn?'#fff':'#555',opacity:.8,interactive:false}).addTo(FL);
+  if(editL){m.on('click',()=>{selL=it;lePanel()});m.on('dragend',()=>{const q=map.latLngToLayerPoint(m.getLatLng()),p=map.latLngToLayerPoint(it.a);LO[it.k]=Object.assign({},LO[it.k],{dx:(q.x-p.x)/sc,dy:(q.y-p.y)/sc});selL=it;lePanel()})}})}
+function lePanel(){const e=$('le');e.style.display=editL?'block':'none';if(!editL)return;e.replaceChildren();const it=selL,ov=it?(LO[it.k]||{}):{},r=it?(ov.rot!=null?ov.rot:(it.r||0)):0;
+ e.append(h('div',{textContent:it?'Editing: '+it.t.replace(/<br>/g,' '):'Edit labels: tap a label, then drag it. Best done at the opening zoom.',style:'font-weight:600;margin-bottom:6px'}));
+ if(it)e.append(h('div',{className:'mut',textContent:'Rotate'}),h('input',{type:'range',min:-90,max:90,value:r,oninput:ev=>{LO[it.k]=Object.assign({},LO[it.k],{rot:+ev.target.value});renderLabels()}}),h('button',{className:'btn alt',textContent:'Reset this label',onclick:()=>{delete LO[it.k];renderLabels();lePanel()}}));
+ e.append(h('button',{className:'btn',textContent:'Save',onclick:()=>write(async()=>{await setDoc(doc(db,'config','labels'),{json:JSON.stringify(LO)});say('Labels saved')})}),h('button',{className:'btn alt',textContent:'Done',onclick:()=>{editL=0;selL=null;renderLabels();lePanel()}}))}
+map.on('zoomend',renderLabels);
+const zs=$('zs');zs.value=map.getZoom();zs.oninput=()=>map.setZoom(+zs.value);map.on('zoom',()=>{zs.value=map.getZoom()});
+const wcv=$('wcv'),wc=wcv.getContext('2d');let wa=0,ps=[];
+function windAnim(){const on=WX.m==='d'&&WX.d&&WX.d.current&&!matchMedia('(prefers-reduced-motion: reduce)').matches;if(!on){wa=0;wc.clearRect(0,0,wcv.width,wcv.height);return}if(wa)return;wa=1;
+ const rs=()=>{wcv.width=innerWidth;wcv.height=innerHeight};rs();onresize=rs;
+ const c=WX.d.current,th=(c.wind_direction_10m+180)*Math.PI/180,vx=Math.sin(th),vy=-Math.cos(th),sp=.8+c.wind_speed_10m*.2,N=Math.min(350,90+c.wind_speed_10m*14);
+ ps=Array.from({length:N},()=>({x:Math.random()*wcv.width,y:Math.random()*wcv.height,a:Math.random()*80}));
+ const step=()=>{if(!wa||WX.m!=='d'){wa=0;wc.clearRect(0,0,wcv.width,wcv.height);return}
+  wc.globalCompositeOperation='destination-out';wc.fillStyle='rgba(0,0,0,.12)';wc.fillRect(0,0,wcv.width,wcv.height);wc.globalCompositeOperation='source-over';wc.strokeStyle=satOn?'rgba(255,255,255,.85)':'rgba(25,95,165,.7)';wc.lineWidth=1.6;
+  ps.forEach(p=>{const nx=p.x+vx*sp*2,ny=p.y+vy*sp*2;wc.beginPath();wc.moveTo(p.x,p.y);wc.lineTo(nx,ny);wc.stroke();p.x=nx;p.y=ny;p.a++;if(p.a>90||nx<0||ny<0||nx>wcv.width||ny>wcv.height){p.x=Math.random()*wcv.width;p.y=Math.random()*wcv.height;p.a=0}});
+  requestAnimationFrame(step)};step()}
 const WX={m:'w',d:null},wcode=c=>c==0?'Clear':c<4?'Cloudy':c<50?'Fog':c<60?'Drizzle':c<70?'Rain':c<80?'Snow':c<90?'Showers':'Storms',cmp=d=>['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];
 function wxDraw(){const w=$('wx'),d=WX.d,b=(m,x)=>h('button',{textContent:x,className:WX.m===m?'on':'',onclick:()=>{WX.m=m;wxDraw()}});let v='Loading...';
  if(d&&d.current){const c=d.current,i=Math.max(0,d.hourly.time.indexOf(c.time.slice(0,13)+':00')),pr=d.hourly.precipitation_probability;v=WX.m==='w'?Math.round(c.temperature_2m)+'°F, '+wcode(c.weather_code):WX.m==='d'?'Wind from the '+cmp(c.wind_direction_10m)+' ('+Math.round(c.wind_direction_10m)+'°), '+Math.round(c.wind_speed_10m)+' mph':'Rain chance: '+pr[i]+'% now, '+Math.max(...pr.slice(i,i+6))+'% next 6 hrs'}
- w.replaceChildren(h('div',{className:'wxb'},b('w','Weather'),b('d','Wind'),b('r','Rain')),h('div',{textContent:v,style:'font-weight:600'}),h('div',{className:'mut',style:'font-size:10px',textContent:'Weather data by Open-Meteo.com'}))}
+ w.replaceChildren(h('div',{className:'wxb'},b('w','Weather'),b('d','Wind'),b('r','Rain')),h('div',{style:'font-weight:600'},v,...(WX.m==='d'&&d&&d.current?[h('span',{textContent:'➤',style:'display:inline-block;margin-left:8px;transform:rotate('+(d.current.wind_direction_10m+90)+'deg)'})]:[])),h('div',{className:'mut',style:'font-size:10px',textContent:'Weather data by Open-Meteo.com'}));windAnim()}
 async function wxLoad(){try{WX.d=await(await fetch('https://api.open-meteo.com/v1/forecast?latitude=31.295&longitude=-88&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&hourly=precipitation_probability&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=2')).json()}catch(e){}wxDraw()}
 wxLoad();setInterval(wxLoad,9e5);
 setInterval(refresh,6e4);
