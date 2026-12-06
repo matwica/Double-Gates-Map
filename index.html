@@ -45,7 +45,6 @@ input,textarea{width:100%;box-sizing:border-box;margin:4px 0;padding:8px;border:
 .lbl div{text-align:center;line-height:1.1}.rl.wl{font-style:italic;font-size:13px;fill:#2b5d8a}.sat .rl.wl{fill:#fff}
 #wcv{position:absolute;inset:0;z-index:940;pointer-events:none}
 #le{position:absolute;z-index:1200;left:50%;transform:translateX(-50%);bottom:14px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-width:92vw;display:none}
-#zs{position:absolute;z-index:900;right:12px;top:118px;height:170px;width:24px;margin:0;padding:0;border:0;background:none;writing-mode:vertical-lr;direction:rtl;-webkit-appearance:slider-vertical}
 .lbl.wl{font-style:italic;font-size:13px;color:#2b5d8a}.sat .lbl.wl{color:#fff}
 </style></head><body>
 <div id="login"><div><h2>Double Gates Map</h2>
@@ -55,21 +54,21 @@ input,textarea{width:100%;box-sizing:border-box;margin:4px 0;padding:8px;border:
 <div id="err" class="mut"></div></div></div>
 <div id="map"></div>
 <div id="bar"><button id="bSat" class="sw">Satellite<i></i></button><button id="bMap" class="on">Map</button><button id="bArea">Area Map</button><button id="bSign">Signout Board</button><button id="bRep">Daily Report</button><button id="bStat" style="display:none">Stats</button><button id="bAdm" style="display:none">Admin</button></div>
-<div id="msg"></div><div id="panel"></div><div id="page"></div><div id="wx"></div><canvas id="wcv"></canvas><div id="le"></div><input id="zs" type="range" min="11" max="19" step=".25"><div id="north"><svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 1L20 22L11 17L2 22Z" fill="currentColor"/></svg><div>N</div></div>
+<div id="msg"></div><div id="panel"></div><div id="page"></div><div id="wx"></div><canvas id="wcv"></canvas><div id="le"></div><div id="north"><svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 1L20 22L11 17L2 22Z" fill="currentColor"/></svg><div>N</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,collection,setDoc,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,collection,setDoc,addDoc,updateDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // Admin account: the email that unlocks the Admin button
 const ADMIN_EMAIL="mbkuwica@gmail.com";    // your own login email
 const app=initializeApp({apiKey:"AIzaSyC_0fM_UNuVtPoPwac1DuCUevXkIWtoYLA",authDomain:"double-gates-map.firebaseapp.com",projectId:"double-gates-map",storageBucket:"double-gates-map.firebasestorage.app",messagingSenderId:"135830926242",appId:"1:135830926242:web:8db6c627c87a34f87338fb"});
 const auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
 const h=(t,a,...c)=>{const e=document.createElement(t);Object.assign(e,a||{});c.forEach(x=>e.append(x));return e};
-const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+const slug=n=>String(n).toLowerCase().replace(/[^a-z0-9]+/g,'-');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 let dev=localStorage.getItem('dev');if(!dev){dev='d'+Math.random().toString(36).slice(2,12);localStorage.setItem('dev',dev)}
-let admin=false,claims={},logs=[],MAIN=[],AREA=[],sel=null,started=false,fitted=false;
+let repDraw=null,admin=false,claims={},logs=[],MAIN=[],AREA=[],sel=null,started=false,fitted=false;
 // login
 $('em').value=localStorage.getItem('em')||'';
 $('go').onclick=async()=>{$('err').textContent='';try{await localStorage.setItem('em',$('em').value.trim());await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(e){$('err').textContent='That didn’t work. Check the password.'}};
@@ -107,14 +106,14 @@ map.setView([31.295,-88.005],14);
 function say(t){$('msg').textContent=t;$('msg').style.display=t?'block':'none'}
 function build(fit){grp.clearLayers();const all=[];
  cur().filter(s=>!s.archived).forEach(sp=>{sp.polys=sp.s.map((f,i)=>{const pts=[];for(let k=0;k<f.length;k+=2)pts.push([f[k],f[k+1]]);all.push(...pts);
-  const ar=String(sp.id).startsWith('a-'),p=L.polygon(pts,{...(ar?{pane:'water',weight:0,stroke:false}:{weight:2}),color:lineCol(),fillOpacity:ar?.5:.65,interactive:!(mode==='area'&&!String(sp.id).startsWith('a-'))}).addTo(grp);p.on('click',()=>{sel=sp;render()});
+  const ar=String(sp.id).startsWith('a-'),p=L.polygon(pts,{...(ar?{pane:'water',weight:0,stroke:false}:{weight:2}),color:lineCol(),fillOpacity:ar?.5:.65,interactive:!(mode==='area'&&!String(sp.id).startsWith('a-'))}).addTo(grp);if(!(mode==='area'&&!ar))p.on('click',()=>{sel=sp;render()});
   if(i===0&&ar)p.bindTooltip(sp.n,{permanent:true,direction:'center',className:'lbl num'});return p})});
  if(all.length&&(fit||!fitted)){const A=all.slice();if(mode==='map'&&!INIT){A.push([31.2675,-87.9705]);INIT=L.latLngBounds(A)}map.fitBounds((mode==='map'?INIT:L.latLngBounds(A)).pad(.03),{animate:false});if(!Z0&&mode==='map')Z0=map.getZoom();fitted=true}refresh();
  LREG.f=cur().filter(s=>!s.archived&&s.polys&&!String(s.id).startsWith('a-')).map(s=>{const c=L.featureGroup(s.polys).getBounds().getCenter();return{k:'f:'+s.id,t:esc(s.n),a:[c.lat,c.lng],o:[0,0]}});renderLabels()}
 const view={day:today(),per:new Date().getHours()<12?'AM':'PM'},ck=sp=>sp.id+'~'+view.day+'~'+view.per,iso=d=>d.split('-').map(x=>x.padStart(2,'0')).join('-'),setDay=v=>{view.day=v.split('-').map(Number).join('-')};
 const ended=()=>{const p=view.day.split('-').map(Number);return new Date(p[0],p[1]-1,p[2],view.per==='AM'?11:20).getTime()<Date.now()};
 const stat=sp=>{const c=claims[ck(sp)],occ=!!(c&&c.by)&&!ended();return{occ,mine:occ&&c.by===dev,c}};
-function refresh(){cur().forEach(sp=>{if(!sp.polys)return;const s=stat(sp),col=s.mine?'#1565c0':s.occ?'#757575':(sp.pal||'#2e7d32');sp.polys.forEach(p=>p.setStyle({fillColor:col,color:lineCol()}))});if(sel)render()}
+function refresh(){cur().forEach(sp=>{if(!sp.polys)return;const fo=mode==='area'&&!String(sp.id).startsWith('a-'),s=stat(sp),col=fo?'#4a4a4a':s.mine?'#1565c0':s.occ?'#757575':(sp.pal||'#2e7d32');sp.polys.forEach(p=>p.setStyle({fillColor:col,fillOpacity:fo?.9:String(sp.id).startsWith('a-')?.5:.65,color:lineCol()}))});if(sel)render()}
 const nameVal=()=>localStorage.getItem('myname')||'';
 const fmt=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const write=async f=>{try{await f()}catch(e){say('Couldn’t save that. Check your connection.')}};
@@ -128,7 +127,7 @@ function render(leaving){const sp=sel,P=$('panel'),s=stat(sp);P.replaceChildren(
   const done=()=>write(async()=>{await addDoc(collection(db,'logs'),{spot:sp.id,name:nameVal(),at:Date.now(),day:view.day,per:view.per,entries:K.length?K:[{sp:'None',saw:0,killed:0}]});await free(sp)});
   const ask=(q,o)=>box.replaceChildren(h('div',{textContent:q,style:'margin:8px 0;font-weight:600'}),...o.map(x=>h('button',{className:'btn'+(x[2]?' alt':''),textContent:x[0],onclick:x[1]})));
   const more=()=>ask('More?',[['Yes',pick],['No',done,1]]),add=(s,x)=>{K.push(Object.assign({sp:s,saw:0,killed:1},x));more()};
-  const num=(q,fn)=>{const n=h('input',{type:'number',min:1,placeholder:'Number'});box.replaceChildren(h('div',{textContent:q,style:'margin:8px 0;font-weight:600'}),n,h('button',{className:'btn',textContent:'Next',onclick:()=>fn(+n.value||1)}))};
+  const num=(q,fn)=>{const n=h('select',{style:'width:100%;padding:8px;margin:4px 0'},...Array.from({length:25},(_,i)=>h('option',{value:i+1,textContent:i+1})));box.replaceChildren(h('div',{textContent:q,style:'margin:8px 0;font-weight:600'}),n,h('button',{className:'btn',textContent:'Next',onclick:()=>fn(+n.value)}))};
   function pick(){const s1=h('select',{style:'width:100%;padding:8px;margin:4px 0'},h('option',{value:'',textContent:'Select one'}),...LS.map(x=>h('option',{value:x,textContent:x})));
    s1.onchange=()=>{const v=s1.value;if(!v)return;if(v==='Deer')ask('Buck or doe?',[['Buck',()=>ask('Antlered or unantlered?',[['Antlered',()=>num('How many points?',n=>{K.push({sp:'Deer (Buck, antlered)',saw:0,killed:1,pts:n});done()})],['Unantlered',()=>add('Deer (Buck, unantlered)')]])],['Doe',()=>add('Deer (Doe)')]]);else num('How many '+v+'?',n=>add(v,{killed:n}))};
    box.replaceChildren(s1)}
@@ -137,7 +136,7 @@ function render(leaving){const sp=sel,P=$('panel'),s=stat(sp);P.replaceChildren(
  P.append(h('h3',{textContent:'Recent hunts',style:'margin:14px 0 2px;font-size:15px'}),h('div',{className:'mut',textContent:L2.length+' hunts logged'}));
  L2.slice(0,6).forEach(l=>P.append(h('div',{className:'row',textContent:fmt(l.at)+' · '+(l.name||'?')+' · '+ents(l).map(e=>e.sp==='None'?'Nothing killed':e.sp+(e.pts?' '+e.pts+' pt':'')+' x'+e.killed).join('; ')})));
  P.append(h('button',{className:'btn alt',textContent:'Close',onclick:()=>{sel=null;P.style.display='none'}}))}
-const SPC=['Deer','Turkey','Hog','Coyote','Bear','Bobcat','Other'],SPA=['Duck','Turkey (Tom)','Turkey (Hen)','Other'],PAL=['#f8a5c2','#c6f04a','#fff59d','#90caf9','#ce93d8','#4dd0e1','#ffcc80','#ef9a9a','#a5f3c8','#26a69a','#ec3fbf','#ffcba4','#b05f9b','#d9774f'],gn=p=>{if(!p)return'';const k=Object.keys(p).find(k=>/^(name|label)$/i.test(k));return k?p[k]:''};
+const SPC=['Deer','Turkey','Hog','Coyote','Bear','Bobcat','Other'],SPA=['Duck','Turkey (Tom)','Turkey (Hen)','Other'],PAL=['#f8a5c2','#c6f04a','#fff59d','#90caf9','#ce93d8','#4dd0e1','#ffcc80','#ef9a9a','#a5f3c8','#26a69a','#ec3fbf','#ffcba4','#b05f9b','#d9774f'],gn=p=>{if(!p)return'';const k=Object.keys(p).find(k=>/^(name|label|area|area_name|areaname)$/i.test(k));return k?p[k]:''};
 const dayOf=l=>l.day||(d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate())(new Date(l.at)),ents=l=>l.entries||[{sp:l.species||'Other',saw:l.count||0,killed:0}],nameOf=id=>{const s=[...MAIN,...AREA].find(x=>x.id===id);return s?s.n:id};
 function viewBar(){const b=(p,c)=>h('button',{className:'btn',textContent:p,style:'background:'+c+';margin:0;opacity:'+(view.per===p?1:.35),onclick:()=>{view.per=p;refresh()}});
  return h('div',{},h('div',{style:'display:flex;gap:6px;align-items:center;margin:8px 0'},b('AM','#1565c0'),b('PM','#c62828'),h('input',{type:'date',style:'width:auto;margin:0',value:iso(view.day),onchange:e=>{setDay(e.target.value);refresh()}})))}
@@ -145,13 +144,16 @@ function pageBoard(){const P=$('page');P.replaceChildren();const out=h('div'),di
  const g=(s,p)=>{const c=claims[s.id+'~'+view.day+'~'+p];return c&&c.by?(c.name||'Someone'):'-'};
  const draw=()=>{out.replaceChildren();const R=l=>l.filter(s=>!s.archived).map(s=>[s.n,g(s,'AM'),g(s,'PM')]);out.append(h('h2',{textContent:'Signout Board: '+iso(view.day)}),tbl(['Field','AM','PM'],R(MAIN.slice().sort((a,b)=>(a.n==='11')-(b.n==='11')||a.n.localeCompare(b.n)))),h('div',{style:'height:24px'}),tbl(['Area','AM','PM'],R(AREA.slice().sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true})))))};
  P.append(h('div',{className:'noprint'},di,h('button',{className:'btn',textContent:'Print',onclick:()=>print()})),out);draw()}
-function tbl(head,rows){const t=h('table',{style:'width:100%;border-collapse:collapse;font-size:13px'});t.append(h('tr',{},...head.map(x=>h('th',{textContent:x,style:'text-align:left;border-bottom:2px solid #888;padding:4px'}))));rows.forEach(r=>t.append(h('tr',{},...r.map(x=>h('td',{textContent:x,style:'border-bottom:1px solid var(--line);padding:4px'})))));return t}
+function tbl(head,rows){const t=h('table',{style:'width:100%;border-collapse:collapse;font-size:13px'});t.append(h('tr',{},...head.map(x=>h('th',{textContent:x,className:x?'':'noprint',style:'text-align:left;border-bottom:2px solid #888;padding:4px'}))));rows.forEach(r=>t.append(h('tr',{},...r.map(x=>(c=>{x&&typeof x==='object'?(c.className='noprint',c.append(x)):c.textContent=x;return c})(h('td',{style:'border-bottom:1px solid var(--line);padding:4px'}))))));return t}
 function sumBy(hs){const T={};hs.forEach(l=>ents(l).forEach(e=>{if(e.sp==='None')return;const o=T[e.sp]=T[e.sp]||{saw:0,k:0};o.saw+=+e.saw||0;o.k+=+e.killed||0}));return T}
 const spRows=T=>Object.keys(T).map(k=>[k,T[k].k]);
 function pageReport(){const P=$('page');P.replaceChildren();const di=h('input',{type:'date',style:'width:auto',value:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10)});
  const draw=()=>{out.replaceChildren();const key=di.value.split('-').map(Number).join('-'),hs=logs.filter(l=>dayOf(l)===key).sort((a,b)=>a.at-b.at);
-  out.append(h('h2',{textContent:'Daily Report: '+di.value}),tbl(['Time','Spot','Hunter','Killed'],hs.map(l=>[new Date(l.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),nameOf(l.spot),l.name||'',ents(l).filter(e=>+e.killed).map(e=>e.sp+(e.pts?' '+e.pts+' pt':'')+' x'+e.killed).join(', ')||'None'])),h('h3',{textContent:'Totals'}),tbl(['Species','Killed'],spRows(sumBy(hs))),h('div',{className:'mut',textContent:hs.length+' hunts'}))};
- di.onchange=draw;const out=h('div');P.append(h('div',{className:'noprint'},di,h('button',{className:'btn',textContent:'Print',onclick:()=>print()})),out);draw()}
+  out.append(h('h2',{textContent:'Daily Report: '+di.value}),tbl(admin?['Time','Spot','Hunter','Killed','']:['Time','Spot','Hunter','Killed'],hs.map(l=>[new Date(l.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),nameOf(l.spot),l.name||'',ents(l).filter(e=>+e.killed).map(e=>e.sp+(e.pts?' '+e.pts+' pt':'')+' x'+e.killed).join(', ')||'None'].concat(admin?[h('button',{className:'btn alt',textContent:'Fix name',style:'margin:0;padding:3px 8px',onclick:()=>fixName(l)})]:[]))),h('h3',{textContent:'Totals'}),tbl(['Species','Killed'],spRows(sumBy(hs))),h('div',{className:'mut',textContent:hs.length+' hunts'}))};
+ di.onchange=draw;const out=h('div');repDraw=draw;P.append(h('div',{className:'noprint'},di,h('button',{className:'btn',textContent:'Print',onclick:()=>print()})),out);draw()}
+function fixName(l){const nn=(prompt('Change the name "'+(l.name||'')+'" to:',l.name||'')||'').trim();if(!nn||nn===l.name)return;
+ write(async()=>{const old=l.name,same=logs.filter(x=>x.name===old&&x._id!==l._id);await updateDoc(doc(db,'logs',l._id),{name:nn});
+  if(same.length&&confirm('Also change the '+same.length+' other entr'+(same.length>1?'ies':'y')+' named "'+old+'" to "'+nn+'"?'))for(const x of same)await updateDoc(doc(db,'logs',x._id),{name:nn})})}
 function pageStats(){const P=$('page');P.replaceChildren();const by={};logs.forEach(l=>{const o=by[l.spot]=by[l.spot]||{n:0,saw:0,k:0};o.n++;ents(l).forEach(e=>{if(e.sp==='None')return;o.saw+=+e.saw||0;o.k+=+e.killed||0})});
  P.append(h('h2',{textContent:'Season stats'}),h('div',{className:'mut',textContent:logs.length+' hunts logged'}),h('h3',{textContent:'By species'}),tbl(['Species','Killed'],spRows(sumBy(logs))),h('h3',{textContent:'By spot'}),tbl(['Spot','Hunts','Killed'],Object.keys(by).sort((a,b)=>by[b].k-by[a].k).map(id=>[nameOf(id),by[id].n,by[id].k])))}
 function pageJournal(){const P=$('page');P.replaceChildren();const J=()=>{try{return JSON.parse(localStorage.getItem('journal')||'[]')}catch(e){return[]}},ta=h('textarea',{rows:5,placeholder:'Dear journal...'}),list=h('div'),D=at=>new Date(at).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric',year:'numeric'});
@@ -161,19 +163,19 @@ $('bAdm').onclick=()=>{const P=$('panel');P.replaceChildren();P.style.display='b
  P.append(h('h2',{textContent:'Admin: import spots or roads'}),h('div',{className:'mut',textContent:'Paste spots.json, or a GeoJSON export and pick which layer it is (spots.json ignores the dropdown).'}),sel2,t,
   h('button',{className:'btn',textContent:'Save spots',onclick:()=>write(async()=>{const v=JSON.parse(t.value),k=sel2.value,fl=c=>c.flatMap(p=>[+p[1].toFixed(5),+p[0].toFixed(5)]);
    if(Array.isArray(v))await setDoc(doc(db,'config',k==='areaspots'?'areaspots':'spots'),{json:t.value});
-   else if(k==='spots'||k==='areaspots'){const M={};v.features.forEach(f=>{const g=f.geometry;if(!g)return;const n=gn(f.properties)||('Spot '+f.id),R=g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(p=>p[0]):[];(M[n]=M[n]||{n,s:[]}).s.push(...R.map(fl))});await setDoc(doc(db,'config',k),{json:JSON.stringify(Object.values(M))})}
+   else if(k==='spots'||k==='areaspots'){const M={};v.features.forEach(f=>{const g=f.geometry;if(!g)return;const n=String(gn(f.properties)||('Spot '+f.id)),R=g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(p=>p[0]):[];(M[n]=M[n]||{n,s:[]}).s.push(...R.map(fl))});await setDoc(doc(db,'config',k),{json:JSON.stringify(Object.values(M))})}
    else{const L=[],N=[];let nmv='';const PS=x=>{L.push(x);N.push(nmv)};v.features.filter(f=>f.geometry).map(f=>Object.assign({_n:gn(f.properties)},f.geometry)).forEach(g=>{nmv=g._n||'';const pt=c=>g._n?[+c[1].toFixed(5),+c[0].toFixed(5),String(g._n)]:[+c[1].toFixed(5),+c[0].toFixed(5)];if(g.type==='Point')PS(pt(g.coordinates));else if(g.type==='MultiPoint')g.coordinates.forEach(c=>PS(pt(c)));else if(g.type==='LineString')PS(fl(g.coordinates));else if(g.type==='MultiLineString')g.coordinates.forEach(c=>PS(fl(c)));else if(g.type==='Polygon')PS(fl(g.coordinates[0]));else if(g.type==='MultiPolygon')g.coordinates.forEach(p=>PS(fl(p[0])))});await setDoc(doc(db,'config',k),{json:JSON.stringify(L),names:JSON.stringify(N)});say('Saved '+L.length+' features, '+N.filter(Boolean).length+' with names')}
    P.style.display='none'})}),h('button',{className:'btn alt',textContent:'Edit labels',onclick:()=>{P.style.display='none';editL=1;selL=null;renderLabels();lePanel()}}),h('button',{className:'btn alt',textContent:'Close',onclick:()=>P.style.display='none'}))};
 onAuthStateChanged(auth,u=>{if(!u)return;$('login').style.display='none';admin=u.email===ADMIN_EMAIL;$('bAdm').style.display=admin?'block':'none';$('bStat').style.display=admin?'':'none';if(started)return;started=true;
- onSnapshot(doc(db,'config','spots'),d=>{if(!d.exists()){say(admin?'No spots yet. Tap Admin to import spots.json.':'The map isn’t set up yet.');return}say('');MAIN=JSON.parse(d.data().json).map(s=>(s.id=slug(s.n),s));build()},()=>say('Couldn’t load the map.'));
+ onSnapshot(doc(db,'config','spots'),d=>{if(!d.exists()){say(admin?'No spots yet. Tap Admin to import spots.json.':'The map isn’t set up yet.');return}say('');MAIN=JSON.parse(d.data().json).map(s=>(s.n=String(s.n),s.id=slug(s.n),s));build()},()=>say('Couldn’t load the map.'));
  onSnapshot(doc(db,'config','labels'),d=>{if(!editL){try{LO=d.exists()?JSON.parse(d.data().json):{}}catch(e){LO={}}renderLabels()}});
- onSnapshot(doc(db,'config','areaspots'),d=>{if(d.exists()){AREA=JSON.parse(d.data().json).map(s=>(s.id='a-'+slug(s.n),s)).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true})).map((s,i)=>(s.pal=PAL[i%14],s));if(mode==='area'){build(true);say('')}}});
+ onSnapshot(doc(db,'config','areaspots'),d=>{if(d.exists()){AREA=JSON.parse(d.data().json).map(s=>(s.n=String(s.n),s.id='a-'+slug(s.n),s)).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true})).map((s,i)=>(s.pal=PAL[i%14],s));if(mode==='area'){build(true);say('')}}});
  onSnapshot(doc(db,'config','water'),d=>{if(d.exists())drawWater(JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))});
  Object.keys(EXTRA).forEach(k=>onSnapshot(doc(db,'config',k),d=>{if(d.exists())drawExtra(k,JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))}));
  onSnapshot(doc(db,'config','boundary'),d=>{if(d.exists())drawBnd(JSON.parse(d.data().json))});
  onSnapshot(doc(db,'config','roads'),d=>{if(d.exists())drawRoads(JSON.parse(d.data().json),d.data().names&&JSON.parse(d.data().names))});
  onSnapshot(collection(db,'claims'),q=>{claims={};q.docs.forEach(d=>claims[d.id]=d.data());refresh();if(pg==='bSign')pageBoard()});
- onSnapshot(collection(db,'logs'),q=>{logs=q.docs.map(d=>d.data());if(sel)render()})});
+ onSnapshot(collection(db,'logs'),q=>{logs=q.docs.map(d=>({...d.data(),_id:d.id}));if(sel)render();if(pg==='bRep'&&repDraw)repDraw()})});
 const FL=L.layerGroup().addTo(map),LREG={},esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');let LO={},LM=[],editL=0,selL=null,Z0=0,INIT=null;
 LREG.w=[{"k": "w0", "t": "Three River's Lake", "a": [31.30753, -87.9731], "o": [0, 0], "r": -39, "c": "lbl wl"}, {"k": "w1", "t": "Johnson's Creek", "a": [31.30131, -87.97968], "o": [0, 0], "r": -13, "c": "lbl wl"}, {"k": "w2", "t": "Tombigbee River", "a": [31.29936, -87.95196], "o": [0, 0], "r": 28, "c": "lbl wl"}, {"k": "w3", "t": "Tombigbee River", "a": [31.27085, -87.96915], "o": [0, 0], "r": -6, "c": "lbl wl"}, {"k": "w4", "t": "Otter Bayou", "a": [31.29369, -87.96412], "o": [0, 0], "r": -9, "c": "lbl wl"}, {"k": "w5", "t": "Silver Lake", "a": [31.2931, -87.95314], "o": [0, 0], "r": 78, "c": "lbl wl"}, {"k": "s0", "t": "FWB<br>Pond", "a": [31.31801, -88.05546], "o": [0, 0], "r": 0, "c": "lbl ic"}, {"k": "s1", "t": "Clay<br>Pit", "a": [31.30564, -88.04761], "o": [0, 0], "r": 0, "c": "lbl ic"}];
 function placeLabels(){renderLabels()}
@@ -187,15 +189,14 @@ function lePanel(){const e=$('le');e.style.display=editL?'block':'none';if(!edit
  if(it)e.append(h('div',{className:'mut',textContent:'Rotate'}),h('input',{type:'range',min:-90,max:90,value:r,oninput:ev=>{LO[it.k]=Object.assign({},LO[it.k],{rot:+ev.target.value});renderLabels()}}),h('button',{className:'btn alt',textContent:'Reset this label',onclick:()=>{delete LO[it.k];renderLabels();lePanel()}}));
  e.append(h('button',{className:'btn',textContent:'Save',onclick:()=>write(async()=>{await setDoc(doc(db,'config','labels'),{json:JSON.stringify(LO)});say('Labels saved')})}),h('button',{className:'btn alt',textContent:'Done',onclick:()=>{editL=0;selL=null;renderLabels();lePanel()}}))}
 map.on('zoomend',renderLabels);
-const zs=$('zs');zs.value=map.getZoom();zs.oninput=()=>map.setZoom(+zs.value);map.on('zoom',()=>{zs.value=map.getZoom()});
 const wcv=$('wcv'),wc=wcv.getContext('2d');let wa=0,ps=[];
 function windAnim(){const on=WX.m==='d'&&WX.d&&WX.d.current&&!matchMedia('(prefers-reduced-motion: reduce)').matches;if(!on){wa=0;wc.clearRect(0,0,wcv.width,wcv.height);return}if(wa)return;wa=1;
  const rs=()=>{wcv.width=innerWidth;wcv.height=innerHeight};rs();onresize=rs;
- const c=WX.d.current,th=(c.wind_direction_10m+180)*Math.PI/180,vx=Math.sin(th),vy=-Math.cos(th),sp=.8+c.wind_speed_10m*.2,N=Math.min(350,90+c.wind_speed_10m*14);
+ const c=WX.d.current,th=(c.wind_direction_10m+180)*Math.PI/180,vx=Math.sin(th),vy=-Math.cos(th),sp=.8+c.wind_speed_10m*.2,N=Math.min(130,40+c.wind_speed_10m*6);
  ps=Array.from({length:N},()=>({x:Math.random()*wcv.width,y:Math.random()*wcv.height,a:Math.random()*80}));
  const step=()=>{if(!wa||WX.m!=='d'){wa=0;wc.clearRect(0,0,wcv.width,wcv.height);return}
-  wc.globalCompositeOperation='destination-out';wc.fillStyle='rgba(0,0,0,.12)';wc.fillRect(0,0,wcv.width,wcv.height);wc.globalCompositeOperation='source-over';wc.strokeStyle=satOn?'rgba(255,255,255,.85)':'rgba(25,95,165,.7)';wc.lineWidth=1.6;
-  ps.forEach(p=>{const nx=p.x+vx*sp*2,ny=p.y+vy*sp*2;wc.beginPath();wc.moveTo(p.x,p.y);wc.lineTo(nx,ny);wc.stroke();p.x=nx;p.y=ny;p.a++;if(p.a>90||nx<0||ny<0||nx>wcv.width||ny>wcv.height){p.x=Math.random()*wcv.width;p.y=Math.random()*wcv.height;p.a=0}});
+  wc.globalCompositeOperation='destination-out';wc.fillStyle='rgba(0,0,0,.07)';wc.fillRect(0,0,wcv.width,wcv.height);wc.globalCompositeOperation='source-over';wc.strokeStyle=satOn?'rgba(230,230,230,.6)':'rgba(90,90,90,.5)';wc.lineWidth=1.1;
+  ps.forEach(p=>{const nx=p.x+vx*sp*2,ny=p.y+vy*sp*2;wc.beginPath();wc.moveTo(p.x,p.y);wc.lineTo(nx,ny);wc.stroke();p.x=nx;p.y=ny;p.a++;if(p.a>120||nx<0||ny<0||nx>wcv.width||ny>wcv.height){p.x=Math.random()*wcv.width;p.y=Math.random()*wcv.height;p.a=0}});
   requestAnimationFrame(step)};step()}
 const WX={m:'w',d:null},wcode=c=>c==0?'Clear':c<4?'Cloudy':c<50?'Fog':c<60?'Drizzle':c<70?'Rain':c<80?'Snow':c<90?'Showers':'Storms',cmp=d=>['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];
 function wxDraw(){const w=$('wx'),d=WX.d,b=(m,x)=>h('button',{textContent:x,className:WX.m===m?'on':'',onclick:()=>{WX.m=m;wxDraw()}});let v='Loading...';
